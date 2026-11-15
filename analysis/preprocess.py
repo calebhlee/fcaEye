@@ -22,14 +22,28 @@ Step 2: trial columns, pymovements detection, two files per session.
     save_session    <session>_samples.csv and <session>_events.csv
 
 Events (eventType, velocityMethod):
-    fixation_ivt  fivepoint / savitzky_golay   velocity < 20 deg/s, >= 100 ms
-    fixation_idt  none                         within 1.0 deg, >= 100 ms
-    saccade       fivepoint / savitzky_golay   Engbert & Kliegl threshold
-                                               (factor 6), >= 6 ms
-Both velocity methods are kept so they can be compared on the pilot data;
-one is to be chosen before the real data.
+    fixation_ivt  savitzky_golay   velocity < 20 deg/s, >= 100 ms
+    saccade       savitzky_golay   Engbert & Kliegl threshold (factor 6), >= 6 ms
+    fixation_idt  none             within 1.0 deg, >= 100 ms (off: RUN_IDT)
+Current rule: I-VT with Savitzky-Golay velocity, being tested on a clean
+session. The other methods compared on the pilot data (five-point
+velocity, I-DT) can be switched back on in VELOCITY_METHODS and RUN_IDT.
 
 Degrees: from the screen centre, x to the right, y UP (as gazeX/gazeY).
+
+Step 3: per-trial measures, <session>_trialmeasures.csv (trial_measures).
+    saccadeLatency_ms  object onset -> first sample > 2 deg from the centre
+    searchTime_ms      that moment -> start of the final dwell
+    nFixations, nSaccades (>= 3 deg), nMicrosaccades (< 3 deg)
+                       starting from object onset up to the final dwell
+                       start (timeout trials: up to the timeout)
+    scanpath           names fixated from object onset up to selection
+                       (timeout: up to the timeout), consecutive repeats
+                       merged; a fixation is on a name if its mean gaze
+                       point is inside that name's live selection circle
+    concept relations of previous target and of an error's chosen object
+                       to the target (from CONTEXT in src/config.py)
+    data quality       lostPct, gazeAtCue_deg, centredAtCue
 
 Run (from the project folder):
     python analysis/preprocess.py                       # every session in data/
@@ -54,16 +68,28 @@ SCREEN = {"width_px": 1024, "height_px": 768, "width_cm": 40.0,
           "height_cm": 30.0, "distance_cm": 85.0, "sampling_rate": 500}
 SAMPLE_MS = 1000 / SCREEN["sampling_rate"]      # 2 ms
 
-# Velocity methods compared on the pilot data (pymovements pos2vel)
+# Velocity method(s) (pymovements pos2vel). Current rule: Savitzky-Golay
+# only. To compare again, add back: "fivepoint": {},  (+-2 samples)
 VELOCITY_METHODS = {
-    "fivepoint": {},                                    # +-2 samples
     "savitzky_golay": {"degree": 2, "window_length": 7},  # 7 samples, 14 ms
 }
+
+# I-DT fixations (position-based). Off under the current rule.
+RUN_IDT = False
 
 # Detection settings (pymovements defaults, written out)
 IVT = {"velocity_threshold": 20.0, "minimum_duration": 100}    # deg/s, ms
 IDT = {"dispersion_threshold": 1.0, "minimum_duration": 100}   # deg, ms
 ENGBERT = {"threshold_factor": 6, "minimum_duration": 6}       # ms
+
+# Per-trial measures (step 3)
+CENTRE_RADIUS_DEG = 2.0         # the central-fixation circle
+SACCADE_MIN_DEG = 3.0           # saccades >= this; smaller = microsaccades
+DETECTION = "savitzky_golay"    # velocity method of the events used
+
+# The formal context (objects g0-g7, attributes m0-m5), from the experiment
+sys.path.insert(0, str(PROJECT_DIR / "src"))
+from config import CONTEXT      # noqa: E402
 
 # Trial-file columns added to every sample and event
 TRIAL_COLUMNS = ["phase", "block", "blockTrialN", "testAttempt",
@@ -293,13 +319,14 @@ def detect_events(samples):
     """
     tables = []
 
-    # I-DT works on positions, so it is run once.
+    # Degrees; I-DT (if on) works on positions, so it is run once.
     gaze = to_pymovements(samples)
     x_deg, y_deg = _pairs(gaze.samples["position"])
     samples["xDeg"], samples["yDeg"] = x_deg, -y_deg       # y up
-    gaze.detect("idt", name="fixation_idt", **IDT)
-    gaze.compute_event_properties("location", name="fixation_idt")
-    tables.append(_events_table(gaze, "none"))
+    if RUN_IDT:
+        gaze.detect("idt", name="fixation_idt", **IDT)
+        gaze.compute_event_properties("location", name="fixation_idt")
+        tables.append(_events_table(gaze, "none"))
 
     # I-VT and Engbert saccades use velocity: once per velocity method.
     for method, settings in VELOCITY_METHODS.items():
@@ -394,6 +421,157 @@ def save_session(session_dir):
     return samples, events
 
 
+# ---------------------------------------------------------------- step 3
+
+def concept_relation(obj_a, obj_b):
+    """(shared attributes, size of the smallest category with both).
+
+    The smallest category containing both objects holds every object that
+    has all the attributes the two share (with none shared: all objects).
+    Empty values if either object is missing.
+    """
+    if obj_a not in CONTEXT or obj_b not in CONTEXT:
+        return np.nan, np.nan
+    shared = [j for j, (a, b) in enumerate(zip(CONTEXT[obj_a], CONTEXT[obj_b]))
+              if a == 1 and b == 1]
+    members = [g for g, row in CONTEXT.items() if all(row[j] == 1 for j in shared)]
+    return len(shared), len(members)
+
+
+def first_time(g, mask):
+    """time_ms of the first sample of trial table g where mask is True, or NaN."""
+    hits = g.loc[mask, "time_ms"]
+    return hits.iloc[0] if len(hits) else np.nan
+
+
+def trial_measures(samples, events, trials, session):
+    """One row per trial (all trials; measures that do not apply are empty).
+
+    samples, events: as saved by save_session; trials: the trial file;
+    session: the session-file row.
+    """
+    px_per_deg = float(session["px_per_deg"])
+    centre_px = CENTRE_RADIUS_DEG * px_per_deg
+    name_radius = float(session["nameSelectRadius_px"])
+    names = {g: (float(session[f"{g}X"]), float(session[f"{g}Y"]))
+             for g in CONTEXT if f"{g}X" in session}
+    fixations = events[(events["eventType"] == "fixation_ivt")
+                       & (events["velocityMethod"] == DETECTION)]
+    saccades = events[(events["eventType"] == "saccade")
+                      & (events["velocityMethod"] == DETECTION)]
+    by_trial = dict(tuple(samples.groupby("sessionTrialN")))
+
+    def on_name(g, onset, offset):
+        """Name whose selection circle holds the fixation's mean gaze point."""
+        during = g[(g["time_ms"] >= onset) & (g["time_ms"] <= offset)]
+        x, y = during["gazeX"].mean(), during["gazeY"].mean()
+        for obj, (nx, ny) in names.items():
+            if np.hypot(x - nx, y - ny) < name_radius:
+                return obj
+        return None
+
+    rows = []
+    for t in trials.itertuples(index=False):
+        row = {c: getattr(t, c) for c in
+               ["sessionTrialN", "phase", "block", "blockTrialN", "testAttempt",
+                "calibrationN", "targetObj", "previousObj", "selectedObj",
+                "outcome", "interruption"]}
+        shared, smallest = concept_relation(t.previousObj, t.targetObj)
+        row.update(prevSharedAttributes=shared, prevSmallestCategory=smallest,
+                   prevSameObj=(t.previousObj == t.targetObj)
+                   if isinstance(t.previousObj, str) else np.nan)
+        if t.outcome == "incorrect":
+            shared, smallest = concept_relation(t.selectedObj, t.targetObj)
+        else:
+            shared, smallest = np.nan, np.nan
+        row.update(errorSharedAttributes=shared, errorSmallestCategory=smallest)
+
+        g = by_trial.get(t.sessionTrialN)
+        t_cue = np.nan if g is None else first_time(g, g["trialEvent"] == "object_on")
+        if np.isnan(t_cue):
+            rows.append(row)                    # no object shown: no gaze measures
+            continue
+
+        # window ends: selection or timeout marker, else the last sample
+        t_end = first_time(g, g["trialEvent"].isin(["selection", "timeout"]))
+        if np.isnan(t_end):
+            t_end = g["time_ms"].iloc[-1]
+        start_us = t.selectionStart_us
+        t_dwell = (first_time(g, g["Timestamp"] >= start_us)
+                   if not np.isnan(start_us) else np.nan)
+        t_count_end = t_dwell if not np.isnan(t_dwell) else t_end
+
+        after = g[(g["time_ms"] >= t_cue) & (g["time_ms"] <= t_end)]
+        distance = np.hypot(after["gazeX"], after["gazeY"])
+        t_leave = first_time(after, distance > centre_px)
+        row["saccadeLatency_ms"] = t_leave - t_cue
+        row["searchTime_ms"] = t_dwell - t_leave
+
+        f = fixations[(fixations["sessionTrialN"] == t.sessionTrialN)
+                      & (fixations["onset_ms"] >= t_cue)]
+        s = saccades[(saccades["sessionTrialN"] == t.sessionTrialN)
+                     & (saccades["onset_ms"] >= t_cue)
+                     & (saccades["onset_ms"] < t_count_end)]
+        row["nFixations"] = int((f["onset_ms"] < t_count_end).sum())
+        row["nSaccades"] = int((s["amplitude"] >= SACCADE_MIN_DEG).sum())
+        row["nMicrosaccades"] = int((s["amplitude"] < SACCADE_MIN_DEG).sum())
+
+        # scanpath: names only (fixations elsewhere are left out), then
+        # consecutive repeats merged: A A B -> A|B, A B A stays A|B|A
+        visited = [on_name(g, e.onset_ms, e.offset_ms)
+                   for e in f[f["onset_ms"] < t_end].itertuples()]
+        visited = [v for v in visited if v is not None]
+        path = [v for i, v in enumerate(visited) if i == 0 or v != visited[i - 1]]
+        row["scanpath"] = "|".join(path)
+        row["scanpathLength"] = len(path)
+        row["firstFixatedObj"] = path[0] if path else np.nan
+        row["firstFixatedIsTarget"] = (path[0] == t.targetObj) if path else np.nan
+
+        row["lostPct"] = 100 * (after["eyesUsed"] == "none").mean()
+        # gaze at object onset: the last tracked sample within 50 ms before it
+        before = g[(g["time_ms"] <= t_cue) & (g["time_ms"] >= t_cue - 50)
+                   & g["gazeX"].notna()]
+        if len(before):
+            at_cue = np.hypot(before["gazeX"].iloc[-1], before["gazeY"].iloc[-1])
+            row["gazeAtCue_deg"] = at_cue / px_per_deg
+            row["centredAtCue"] = at_cue < centre_px
+        rows.append(row)
+
+    measures = pd.DataFrame(rows)
+    measures.insert(0, "participantID", session["participantID"])
+    for column in ("featureMapping", "ringVersion"):
+        measures.insert(measures.columns.get_loc("calibrationN") + 1, column,
+                        session.get(column, np.nan))
+    columns = ["participantID", "sessionTrialN", "phase", "block",
+               "blockTrialN", "testAttempt", "calibrationN", "featureMapping",
+               "ringVersion", "targetObj", "previousObj", "selectedObj",
+               "outcome", "interruption", "prevSharedAttributes",
+               "prevSmallestCategory", "prevSameObj", "errorSharedAttributes",
+               "errorSmallestCategory", "saccadeLatency_ms", "searchTime_ms",
+               "nFixations", "nSaccades", "nMicrosaccades", "scanpath",
+               "scanpathLength", "firstFixatedObj", "firstFixatedIsTarget",
+               "lostPct", "gazeAtCue_deg", "centredAtCue"]
+    return measures.reindex(columns=columns)
+
+
+def save_trial_measures(session_dir, samples=None, events=None):
+    """Write <session>_trialmeasures.csv (reads the saved files if not given)."""
+    session_dir = Path(session_dir)
+    stem = session_dir.name
+    if samples is None:
+        samples = pd.read_csv(session_dir / f"{stem}_samples.csv",
+                              dtype={"participantID": str}, low_memory=False)
+    if events is None:
+        events = pd.read_csv(session_dir / f"{stem}_events.csv",
+                             dtype={"participantID": str})
+    trials = pd.read_csv(session_dir / f"{stem}_trials.csv")
+    session = pd.read_csv(session_dir / f"{stem}_session.csv",
+                          dtype={"participantID": str}).iloc[0]
+    measures = trial_measures(samples, events, trials, session)
+    measures.to_csv(session_dir / f"{stem}_trialmeasures.csv", index=False)
+    return measures
+
+
 # ---------------------------------------------------------------- checks
 
 def check_step1(session_dir, samples):
@@ -427,3 +605,5 @@ if __name__ == "__main__":
         samples, events = save_session(folder)
         print(f"\n== {folder.name}: {len(samples)} samples, {len(events)} events")
         print(events.groupby(["eventType", "velocityMethod"]).size().to_string())
+        measures = save_trial_measures(folder, samples, events)
+        print(f"trial measures: {len(measures)} trials")
