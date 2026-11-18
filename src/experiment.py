@@ -488,8 +488,11 @@ def calibration_error(accuracy, eye):
 
 
 def run_calibration(pres):
-    """Calibrate until both eyes pass (no attempt limit).
+    """Calibrate until the researcher continues (no attempt limit).
 
+    After every attempt, passed or not, the researcher presses right arrow
+    (continue to validation) or R (calibrate again). The choice is not
+    recorded.
     Assumes the tracker is set to raw results and is tracking.
     Returns (accuracy, attempts).
     """
@@ -499,15 +502,21 @@ def run_calibration(pres):
         attempts += 1
         pres.park_mouse()
         accuracy = calibrate.gaze_calibration(pres.win)
+        passed = calibrate.report_calibration(accuracy, attempts)
+        status = ("Calibration met the criterion." if passed
+                  else "Calibration did not meet the criterion.")
         # Result per eye on the screen, e.g. "Left eye: 0.16 deg, 9 of 9 dots"
-        fill = {"result": calibrate.calibration_summary(accuracy)}
-        if calibrate.report_calibration(accuracy, attempts):
-            print(f"PASSED on attempt {attempts}.")
-            pres.show_pages(SCREEN_TEXT["calibrationDone"], fill=fill)
+        result = calibrate.calibration_summary(accuracy)
+        page = [(title, body.format(status=status, result=result))
+                for title, body in SCREEN_TEXT["calibrationResult"]]
+        print(f"{'PASSED' if passed else 'FAILED'} (attempt {attempts}). "
+              "Right arrow: continue to validation; R: calibrate again "
+              "(Esc: pause screen).")
+        key = pres.show_choice(page, ["right", "r"])
+        if key == "right":
+            print("Researcher chose: continue")
             return accuracy, attempts
-        print(f"FAILED (attempt {attempts}); running it again. Adjust the "
-              "camera or the participant if needed (Esc: pause screen).")
-        pres.show_pages(SCREEN_TEXT["calibrationFailed"], fill=fill)
+        print("Researcher chose: calibrate again")
 
 
 def recalibrate_between_blocks(pres, session):

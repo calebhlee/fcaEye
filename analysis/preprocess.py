@@ -1,9 +1,7 @@
 # AI usage: code co-written with Claude Opus 5.5.
 # Research questions, experimental design and program requirements came from Caleb and Britt.
 
-"""Turn one session's tracker file into data for fixation/saccade detection.
-
-Replaces merge.py and detection.py.
+"""Process tracker csv for fixation/saccade detection by pymovements.
 
 Step 1 (this part): tracker file -> one table of samples, labelled by trial.
     read_tracker   all screen-position blocks of the LiveTrack file

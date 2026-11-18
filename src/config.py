@@ -132,9 +132,9 @@ CALIBRATION = {
     "viewDist_mm": 850,             # eye to screen
     "screenSize_mm": [400, 300],    # width, height of the screen display
     "targets_deg": [                # target positions (x, y) from centre
-        [-9.0,-9.0],[0,-9.0],[9.0,-9.0],
-        [-9.0,0],[0,0],[9.0,0],
-        [-9.0,9.0],[0,9.0],[9.0,9.0]
+        [-8.7,-8.7],[0,-8.7],[8.7,-8.7],
+        [-8.7,0],[0,0],[8.7,0],
+        [-8.7,8.7],[0,8.7],[8.7,8.7]
         ],
     "setupDelay_ms": 1200,          # wait after a target appears before
                                     # accepting a fixation
@@ -336,13 +336,12 @@ SCREEN_TEXT = {
          "Please keep your head still on the chin rest."),
     ],
 
-    # Calibration result
-    # success
+    # Calibration result; the researcher chooses after every attempt
+    # {status}: whether it met the criterion
     # {result}: error and dots acquired per eye (calibrate.calibration_summary)
-    "calibrationDone": [("", "Calibration was successful.\n\n{result}")],
-    # failure
-    "calibrationFailed": [
-        ("", "Calibration wasn't successful. We'll do it again.\n\n{result}"),
+    "calibrationResult": [
+        ("Calibration",
+         "{status}\n\n{result}\n\n[\u2192] continue        [R] calibrate again"),
     ],
 
     # Before the validation dots

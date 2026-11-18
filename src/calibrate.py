@@ -186,7 +186,8 @@ def report_calibration(result, attempt=1):
     Passes only if both eyes were calibrated, each eye has all targets
     (a missed target fails the calibration), and each error is below
     CALIBRATION["calibrationCriterion_deg"] (screening criterion).
-    The screen shows calibration_summary (experiment.run_calibration).
+    The screen shows calibration_summary (experiment.run_calibration);
+    the researcher then chooses to continue or calibrate again.
     """
     threshold = CALIBRATION["calibrationCriterion_deg"]
     n_targets = len(CALIBRATION["targets_deg"])
