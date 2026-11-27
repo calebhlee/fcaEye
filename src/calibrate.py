@@ -312,29 +312,21 @@ def gaze_validation(win, points_px):
 
 
 def report_validation(results, labels):
-    """Print the validation per dot; return (passed, marker fields, screen text).
+    """Print the validation per dot; return (marker fields, screen text).
 
-    Passes if, at every dot, the both-eye error is below
-    VALIDATION["maxError_deg"] and the distance between the eyes is below
-    VALIDATION["maxEyeDistance_deg"]. A dot without gaze from both eyes fails.
+    Diagnostic only: the measured values are shown, with no pass or fail.
+    The researcher decides whether to continue or calibrate again.
     """
     px_per_deg = geometry.px_per_deg()
-    max_error = VALIDATION["maxError_deg"]
-    max_distance = VALIDATION["maxEyeDistance_deg"]
 
     def deg(a, b):
         return None if a is None or b is None else math.dist(a, b) / px_per_deg
 
-    print(f"\n--- Validation (limits: error < {max_error} deg, "
-          f"eye distance < {max_distance} deg) ---")
-    passed = True
+    print("\n--- Validation ---")
     errors, distances = [], []
     for label, r in zip(labels, results):
         error = deg(r["both"], r["target"])
         distance = deg(r["left"], r["right"])
-        ok = (error is not None and distance is not None
-              and error < max_error and distance < max_distance)
-        passed = passed and ok
         if error is not None:
             errors.append(error)
         if distance is not None:
@@ -346,25 +338,15 @@ def report_validation(results, labels):
             return "  -  " if v is None else f"{v:.2f}"
         print(f"{label:>7}: error {show(error)} (L {show(left)}, "
               f"R {show(right)}), eye distance {show(distance)} deg, "
-              f"{r['n']} samples  [{'PASS' if ok else 'FAIL'}]")
+              f"{r['n']} samples")
 
     worst_error = max(errors) if errors else None
     worst_distance = max(distances) if distances else None
-    print("Validation PASSED." if passed else "Validation FAILED.")
 
     def fmt(v):
         return "none" if v is None else f"{v:.2f}"
     fields = {"maxError_deg": fmt(worst_error),
-              "maxEyeDistance_deg": fmt(worst_distance),
-              "passed": passed}
-    n_fail = sum(1 for label, r in zip(labels, results)
-                 if not (deg(r["both"], r["target"]) is not None
-                         and deg(r["left"], r["right"]) is not None
-                         and deg(r["both"], r["target"]) < max_error
-                         and deg(r["left"], r["right"]) < max_distance))
-    text = (f"Largest error: {fmt(worst_error)} deg (limit {max_error})\n"
-            f"Largest distance between the eyes: {fmt(worst_distance)} deg "
-            f"(limit {max_distance})\n"
-            f"Dots within the limits: {len(results) - n_fail} of {len(results)}"
-            f"\n\n{'PASSED' if passed else 'NOT PASSED'}")
-    return passed, fields, text
+              "maxEyeDistance_deg": fmt(worst_distance)}
+    text = (f"Largest error: {fmt(worst_error)} deg\n"
+            f"Largest distance between the eyes: {fmt(worst_distance)} deg")
+    return fields, text

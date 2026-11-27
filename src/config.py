@@ -118,13 +118,12 @@ GAZE_STATE = {
 # Validation after every calibration (calibrate.gaze_validation): a dot at
 # the centre and at each of the 8 ring slots (this session's rotation).
 # Gaze per dot = median of the samples in the window after the dot appears.
-# Pass: at every dot, both-eye gaze error and the distance between the two
-# eyes are below the limits. The researcher then accepts or recalibrates.
+# Diagnostic only (no pass or fail): the largest gaze error and the largest
+# distance between the two eyes are shown; the researcher then accepts or
+# recalibrates.
 VALIDATION = {
     "windowStart_ms": 500,          # window start after the dot appears
     "windowEnd_ms": 1000,           # window end; the dot disappears here
-    "maxError_deg": 1.0,            # both-eye gaze to dot
-    "maxEyeDistance_deg": 1.0,      # left eye to right eye
 }
 
 # Calibration (refer to CRS LiveTrack calibrate.py)
@@ -203,11 +202,9 @@ CONTEXT = {
 }
 
 # Visual feature for each attribute, and what 1 and 0 mean (stimuli.py),
-# per feature mapping (counterbalanced). The context is the same in both
-# mappings; only which feature stands for which attribute differs. In mapping
-# 1 the 3-member categories (m2+m4, m3+m5) are outline+slot and hole+circle;
-# in mapping 2 they are colour+hole and outline+stripes, which are 2-member
-# pairs in mapping 1 (and mapping 1's are 2-member pairs in mapping 2).
+# per feature mapping. For now mapping 2 is identical to mapping 1, so the
+# feature mapping number has no effect (kept as scaffolding for later
+# counterbalancing). The earlier mapping 2 is kept below as a comment.
 FEATURE_MAPPINGS = {
     1: {
         "m0": {"feature": "colour", 1: "orange", 0: "gray"},
@@ -217,14 +214,24 @@ FEATURE_MAPPINGS = {
         "m4": {"feature": "slot", 1: "slot", 0: "none"},
         "m5": {"feature": "circle", 1: "circle", 0: "square"},
     },
-    2: {
-        "m0": {"feature": "slot", 1: "slot", 0: "none"},
-        "m1": {"feature": "circle", 1: "circle", 0: "square"},
-        "m2": {"feature": "hole", 1: "hole", 0: "none"},
-        "m3": {"feature": "outline", 1: "thick", 0: "none"},
-        "m4": {"feature": "colour", 1: "orange", 0: "gray"},
-        "m5": {"feature": "stripes", 1: "stripes", 0: "none"},
+    2: {    # identical to mapping 1 for now
+        "m0": {"feature": "colour", 1: "orange", 0: "gray"},
+        "m1": {"feature": "stripes", 1: "stripes", 0: "none"},
+        "m2": {"feature": "outline", 1: "thick", 0: "none"},
+        "m3": {"feature": "hole", 1: "hole", 0: "none"},
+        "m4": {"feature": "slot", 1: "slot", 0: "none"},
+        "m5": {"feature": "circle", 1: "circle", 0: "square"},
     },
+    # Earlier mapping 2 (different feature for each attribute; in it the
+    # 3-member categories m2+m4 and m3+m5 are hole+colour and outline+stripes):
+    # 2: {
+    #     "m0": {"feature": "slot", 1: "slot", 0: "none"},
+    #     "m1": {"feature": "circle", 1: "circle", 0: "square"},
+    #     "m2": {"feature": "hole", 1: "hole", 0: "none"},
+    #     "m3": {"feature": "outline", 1: "thick", 0: "none"},
+    #     "m4": {"feature": "colour", 1: "orange", 0: "gray"},
+    #     "m5": {"feature": "stripes", 1: "stripes", 0: "none"},
+    # },
 }
 
 # Feature order of the digits in image file names; 1 = present.

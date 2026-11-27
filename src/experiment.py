@@ -560,9 +560,9 @@ def calibrate_and_validate(pres, positions):
     Expects raw results and tracking; leaves screen-pixel results and
     tracking. Validation dots: the centre and the 8 ring slots (positions).
     After each validation the researcher presses right arrow (accept) or R
-    (calibrate again), whether it passed or not.
+    (calibrate again); the validation is diagnostic only (no pass or fail).
     Marker (only while recording): validation_start, then validation_result
-    with maxError_deg, maxEyeDistance_deg, passed and choice.
+    with maxError_deg, maxEyeDistance_deg and choice.
     Returns (accuracy, calibration attempts, validation marker fields).
     """
     points = [(0.0, 0.0)] + list(positions)
@@ -577,7 +577,7 @@ def calibrate_and_validate(pres, positions):
         pres.park_mouse()
         marker.mark("validation_start")
         results = calibrate.gaze_validation(pres.win, points)
-        passed, fields, text = calibrate.report_validation(results, labels)
+        fields, text = calibrate.report_validation(results, labels)
 
         page = [(title, body.format(result=text))
                 for title, body in SCREEN_TEXT["validationResult"]]
