@@ -44,16 +44,15 @@ No risk to your physical or psychological health is anticipated as a result of p
 
 ## Study Length
 
-This study is expected to take 90 minutes.
+This study is expected to take 60 minutes.
 
 ## Remuneration
 
-Participants will receive 1.5 SONA participation credits for full participation.
+Participants will receive 1.0 SONA participation credits for full participation.
 Credit is pro-rated by how long participants take part:
 
 - 0-29 minutes: 0.5 credit
-- 30-59 minutes: 1.0 credit
-- 60-90 minutes: 1.5 credits
+- 30-60 minutes: 1.0 credit
 
 Participants will receive at least 0.5 credit. This applies even if they decline to consent, or if their eyes cannot be tracked.
 
