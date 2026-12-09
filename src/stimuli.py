@@ -16,11 +16,6 @@ from PIL import Image, ImageDraw
 
 from config import IMAGE_NAME_ORDER, PATHS
 
-# Each feature is from a different guiding attribute in Wolfe & Horowitz
-# (2017): colour, orientation (stripes), luminance polarity (outline),
-# topological status (hole), line termination (slot), curvature (circle).
-# No feature reaches farther from the centre than the square's corners.
-
 # Sizes in pixels. PsychoPy scales the image down to
 # GEOMETRY["objSize_px"], so a large canvas keeps edges smooth.
 CANVAS = 1200
